@@ -172,7 +172,7 @@ psql -v d=2026-10-30 -f fingerprint.sql                              # 로컬과
 스케줄러는 KST 09:00~17:50 10분마다 깨어나 오늘 실행 기록(배치 메타 테이블)을 보고 판단한다.
 
 - 완료됐으면 건너뛰고, 실패하면 마지막 종료 뒤 10분 → 30분 → 60분(이후 60분마다) 기다려 실패한 Step 부터 다시 돈다
-- diffStep 이 상품 급변(원문 누락 의심)으로 멈추면 종료 코드 `FAILED_NO_RETRY` 로 남고 재시도하지 않는다
+- 상품이 급변한 상품군·권역은 보류하고 나머지만 적재한다. 종료 코드 `FAILED_NO_RETRY` 로 남고 재시도하지 않는다 → 아래 "급변 보류 처리"
 - 수집 도중 앱이 재기동(배포·장애)되면 그 실행은 `STARTED` 로 남는다. 앱이 뜰 때 이전 JVM 이 남긴 running 실행을 찾아 Job·미완료 Step 을 `FAILED` 로 닫고 슬랙 "중단된 수집 정리" 를 보낸다. 그 뒤로는 일반 실패와 같아서 백오프 뒤 끊긴 Step 부터 다시 돈다 — DB 를 손으로 고칠 일은 없다
 - 슬랙 알림: 매일 완료 요약(원문·상품·금리 변동·정규화 오류 — 안 오면 서버를 의심), 실패(단계·사유·다음 재시도 시각), 실패 뒤 복구, 급변 "원문 확인 필요", 오늘 자동 재시도 끝 "수동 실행 필요"
 
@@ -184,7 +184,7 @@ psql -c "SELECT e.job_execution_id, e.status, s.step_name, s.exit_code, e.end_ti
          WHERE s.status <> 'COMPLETED' ORDER BY 1 DESC LIMIT 10"
 ```
 
-"수동 실행 필요" 알림을 받았거나 급변 원문을 확인한 뒤 서버에서 수동 실행 (서비스를 멈출 때 끊긴 실행도 수동 실행 JVM 이 먼저 정리하고 이어 돈다):
+"수동 실행 필요" 알림을 받으면 서버에서 수동 실행 (서비스를 멈출 때 끊긴 실행도 수동 실행 JVM 이 먼저 정리하고 이어 돈다):
 
 ```bash
 sudo systemctl stop gongsi
@@ -193,6 +193,26 @@ sudo -u gongsi AWS_REGION=ap-southeast-2 /opt/gongsi/run.sh \
   --spring.batch.job.name=dailyCollectJob targetDate=YYYY-MM-DD
 sudo systemctl start gongsi
 ```
+
+### 급변 보류 처리
+
+`psql -c "SELECT * FROM diff_hold WHERE accepted_at IS NULL ORDER BY held_on"` 로 보류한 권역과 상품 수를 본다.
+
+- **원문 누락이면** 할 일이 없다. 상품이 돌아온 날 보류 전 수집일과 비교해 이어진다
+- **실제 변동이면** 승인하고, 보류한 날부터 어제까지 날짜 순서로 변동 감지만 다시 돌린다
+
+```bash
+psql -c "UPDATE diff_hold SET accepted_at = now() WHERE held_on = 'YYYY-MM-DD' AND product_type = 'MORT' AND fin_grp_no = '050000'"
+sudo systemctl stop gongsi   # 켜 두면 수동 JVM 이 돌고 있는 수집을 고아로 보고 닫는다
+sudo -u gongsi AWS_REGION=ap-southeast-2 /opt/gongsi/run.sh \
+  --spring.main.web-application-type=none --spring.batch.job.enabled=true \
+  --spring.batch.job.name=diffReplayJob targetDate=YYYY-MM-DD
+sudo systemctl start gongsi
+```
+
+다시 돌리기는 행을 더하기만 한다. 보류한 뒤 이미 적재된 날짜가 있으면, 그 상품군·권역의 `change_event`·이력 행을 먼저 지운다(알림이 나간 이벤트는 제외).
+
+지난 날짜를 `dailyCollectJob` 으로 새로 돌리지 않는다. API 에 날짜 파라미터가 없어 오늘 원문이 그날 원문을 덮어쓴다.
 
 ## 10. 일별 백업 (raw_snapshot → S3)
 

@@ -27,3 +27,4 @@
 | [0012](0012-mass-change-no-retry.md) | 급변 차단 — 재시도하지 않고 FAILED_NO_RETRY 로 멈춤 | 준혁 | 제안 |
 | [0013](0013-slack-ops-alert.md) | 운영 알림 — 슬랙 Incoming Webhook, 발송 실패는 무시 | 준혁 | 제안 |
 | [0014](0014-orphan-execution-cleanup.md) | 고아 실행 정리 — 기동 시 이전 JVM 의 running 실행을 FAILED 로 닫음 | 준혁 | 제안 |
+| [0015](0015-mass-change-hold-by-group.md) | 급변 보류 — 상품군·권역 단위로 보류하고 나머지는 적재 | 준혁 | 제안 |

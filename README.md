@@ -25,7 +25,7 @@ DailyCollectScheduler (10분마다, 오늘 실행 기록으로 판단)
 - 수집 대상: 정기예금 · 적금 · 주택담보대출 · 전세자금대출 · 신용대출 · 금융회사
 - 권역: 은행 `020000` · 저축은행 `030300` · 여신전문 `030200` · 보험 `050000`
 - 같은 날 다시 띄우면 실패한 Step 부터 이어서 돈다. 모든 적재는 UPSERT 또는 중복 무시라 재실행해도 안전하다
-- 상품이 하루에 max(5개, 10%) 넘게 생기거나 사라지면 원문 누락으로 보고 멈춘다 (`FAILED_NO_RETRY`, 자동 재시도 안 함)
+- 한 권역의 상품이 하루에 max(5개, 20%) 넘게 생기거나 사라지면 원문 누락으로 보고 그 상품군·권역만 보류한다. 나머지는 적재하고 알린다 (`FAILED_NO_RETRY`, 자동 재시도 안 함)
 
 전체 흐름·ERD·JSON 필드 → 컬럼 매핑·컬럼 사전은 [`docs/design/data-flow.pdf`](docs/design/data-flow.pdf) 에 슬라이드로 정리돼 있다.
 
@@ -91,7 +91,7 @@ src/main/java/com/gongsi/
     notify/     구독 알림 (예정)
   serve/        조회 · 구독 REST API (예정)
   common/       상품군 코드 · 설정 · 공통 응답
-src/main/resources/db/migration/   Flyway V1~V3
+src/main/resources/db/migration/   Flyway V1~V4
 survey/                            사전 조사 스크립트와 원문 픽스처 (survey/raw)
 deploy/                            EC2 배포 스크립트 · 데이터 이전 SQL
 ```
