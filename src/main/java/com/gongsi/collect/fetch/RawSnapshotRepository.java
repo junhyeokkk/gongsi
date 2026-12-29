@@ -57,12 +57,16 @@ public class RawSnapshotRepository {
                 fetchedOn, dataset);
     }
 
-    // 권역마다 before 보다 이른 마지막 수집일 - 그 권역의 직전 원문
+    // 권역마다 before 보다 이른 마지막 수집일 (급변으로 보류 중인 날은 제외)
     public Map<String, LocalDate> latestDatesBefore(ProductType type, LocalDate before) {
         Map<String, LocalDate> dates = new HashMap<>();
         jdbc.query("""
-                        SELECT fin_grp_no, MAX(fetched_on) AS fetched_on FROM raw_snapshot
+                        SELECT fin_grp_no, MAX(fetched_on) AS fetched_on FROM raw_snapshot r
                         WHERE product_type = ? AND fetched_on < ?
+                            AND NOT EXISTS (
+                                SELECT 1 FROM diff_hold h
+                                WHERE h.held_on = r.fetched_on AND h.product_type = r.product_type
+                                    AND h.fin_grp_no = r.fin_grp_no AND h.accepted_at IS NULL)
                         GROUP BY fin_grp_no
                         """,
                 rs -> {

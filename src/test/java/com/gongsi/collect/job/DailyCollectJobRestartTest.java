@@ -85,6 +85,9 @@ class DailyCollectJobRestartTest {
     Job dailyCollectJob;
 
     @Autowired
+    Job diffReplayJob;
+
+    @Autowired
     JobExplorer jobExplorer;
 
     @Autowired
@@ -132,6 +135,14 @@ class DailyCollectJobRestartTest {
         assertThat(stepRuns(first)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "fetchStep", 1L, "normalizeStep", 1L, "diffStep", 2L, "notifyStep", 1L));
         verify(fetchService, times(1)).fetchAll(DAY2);
+
+        // 5. 끝난 날짜도 diffReplayJob 이면 원문을 다시 받지 않고 diffStep 만 돈다
+        for (long runId = 1; runId <= 2; runId++) {
+            JobExecution replay = jobLauncher.run(diffReplayJob, new JobParametersBuilder(params)
+                    .addLong("run.id", runId).toJobParameters());
+            assertThat(statuses(replay)).containsExactlyEntriesOf(Map.of("diffStep", BatchStatus.COMPLETED));
+        }
+        verify(fetchService, times(1)).fetchAll(any());
     }
 
     @Test
